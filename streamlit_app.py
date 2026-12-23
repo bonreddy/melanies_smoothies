@@ -1,63 +1,88 @@
-# Import python packages
 import streamlit as st
+import requests
 from snowflake.snowpark.functions import col
 
-# Write directly to the app
-st.title(f":cup_with_straw: Customize Your Smoothie :cup_with_straw:")
-st.write(
-  """Choose the fruits you want in your custom smoothie!"""
-)
+# Page title
+st.title("🥤 Customize Your Smoothie 🥤")
 
-###option = st.selectbox('What is your favourite fruit?',
-                     #### ('Banana','Strawberries','Peaches'))
+st.write("Choose the fruits you want in your custom smoothie!")
 
-###st.write('Your favourite fruit is', option)
+# Customer name
+name_on_order = st.text_input("Name on Smoothie")
 
-name_on_order = st.text_input('Name on Smoothie')
-st.write('The name on Smoothie will be', name_on_order)
+if name_on_order:
+    st.write("The name on Smoothie will be", name_on_order)
 
-cnx = st.connection("snowflake")
-session = cnx.session()
+# Connect to Snowflake
+try:
+    cnx = st.connection("snowflake")
+    session = cnx.session()
 
-my_dataframe = session.table("smoothies.public.fruit_options").select(col('FRUIT_NAME'))
-#st.dataframe(data=my_dataframe, use_container_width=True)
+    # Retrieve available fruits
+    my_dataframe = (
+        session.table("SMOOTHIES.PUBLIC.FRUIT_OPTIONS")
+        .select(col("FRUIT_NAME"))
+    )
 
-ingredients_list = st.multiselect('Choose up to 5 ingredients:'
-                                 , my_dataframe
-                                 , max_selections = 5)
+    # Convert Snowflake data to a Python list
+    fruit_options = [
+        row["FRUIT_NAME"]
+        for row in my_dataframe.collect()
+    ]
+
+    # Ingredient selection
+    ingredients_list = st.multiselect(
+        "Choose up to 5 ingredients:",
+        fruit_options,
+        max_selections=5
+    )
+
+    # Submit order
+    if st.button("Submit Order"):
+
+        if not name_on_order.strip():
+            st.warning("Please enter your name.")
+
+        elif not ingredients_list:
+            st.warning("Please select at least one ingredient.")
+
+        else:
+            ingredients_string = " ".join(ingredients_list)
+
+            # Insert order using parameterized SQL
+            insert_query = """
+                INSERT INTO SMOOTHIES.PUBLIC.ORDERS
+                (INGREDIENTS, NAME_ON_ORDER)
+                VALUES (?, ?)
+            """
+
+            session.sql(
+                insert_query,
+                params=[ingredients_string, name_on_order]
+            ).collect()
+
+            st.success(
+                f"Your Smoothie is ordered, {name_on_order}!",
+                icon="✅"
+            )
+
+except Exception as e:
+    st.error("Unable to connect to Snowflake or process the order.")
+    st.exception(e)
 
 
-if ingredients_list:
-    #st.write(ingredients_list)
-    #st.text(ingredients_list)
+# SmoothieFroot API
+st.subheader("Fruit Nutrition Information")
 
-    ingredients_string = ''
+try:
+    smoothiefroot_response = requests.get(
+        "https://my.smoothiefroot.com/api/fruit/watermelon",
+        timeout=10
+    )
 
-    for fruit_chosen in ingredients_list:
-        ingredients_string += fruit_chosen + ' '
+    smoothiefroot_response.raise_for_status()
 
-    #st.write(ingredients_string)
+    st.json(smoothiefroot_response.json())
 
-    my_insert_stmt = """ insert into smoothies.public.orders(ingredients, name_on_order)
-                    values ('""" + ingredients_string + """','"""+ name_on_order +"""')"""
-
-    #st.write(my_insert_stmt)
-    #st.stop()
-
-    time_to_insert = st.button('Submit order')
-
-    if time_to_insert:
-        session.sql(my_insert_stmt).collect()
-        st.success('Your Smoothie is ordered, '+name_on_order+ '!', icon="✅")
-
-import requests  
-smoothiefroot_response = requests.get("[https://my.smoothiefroot.com/api/fruit/watermelon](https://my.smoothiefroot.com/api/fruit/watermelon)")  
-st.text(smoothiefroot_response.json())
-
-
-
-        
-
-
-
-
+except requests.exceptions.RequestException:
+    st.warning("Unable to retrieve fruit information.")
