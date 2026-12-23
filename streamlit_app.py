@@ -82,7 +82,8 @@ try:
 
     smoothiefroot_response.raise_for_status()
 
-    st.json(smoothiefroot_response.json())
+    #st.json(smoothiefroot_response.json())
+    sf_df = st.dataframe(data=smoothifroot_response.json(),use_container_width=True)
 
 except requests.exceptions.RequestException:
     st.warning("Unable to retrieve fruit information.")
