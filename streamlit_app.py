@@ -1,89 +1,60 @@
+# Import python packages
 import streamlit as st
-import requests
+from snowflake.snowpark.context import get_active_session
 from snowflake.snowpark.functions import col
 
-# Page title
-st.title("🥤 Customize Your Smoothie 🥤")
+# Write directly to the app
+st.title(f":cup_with_straw: Customize Your Smoothie :cup_with_straw:")
+st.write(
+  """Choose the fruits you want in your custom smoothie!"""
+)
 
-st.write("Choose the fruits you want in your custom smoothie!")
+###option = st.selectbox('What is your favourite fruit?',
+                     #### ('Banana','Strawberries','Peaches'))
 
-# Customer name
-name_on_order = st.text_input("Name on Smoothie")
+###st.write('Your favourite fruit is', option)
 
-if name_on_order:
-    st.write("The name on Smoothie will be", name_on_order)
-
-# Connect to Snowflake
-try:
-    cnx = st.connection("snowflake")
-    session = cnx.session()
-
-    # Retrieve available fruits
-    my_dataframe = (
-        session.table("SMOOTHIES.PUBLIC.FRUIT_OPTIONS")
-        .select(col("FRUIT_NAME"))
-    )
-
-    # Convert Snowflake data to a Python list
-    fruit_options = [
-        row["FRUIT_NAME"]
-        for row in my_dataframe.collect()
-    ]
-
-    # Ingredient selection
-    ingredients_list = st.multiselect(
-        "Choose up to 5 ingredients:",
-        fruit_options,
-        max_selections=5
-    )
-
-    # Submit order
-    if st.button("Submit Order"):
-
-        if not name_on_order.strip():
-            st.warning("Please enter your name.")
-
-        elif not ingredients_list:
-            st.warning("Please select at least one ingredient.")
-
-        else:
-            ingredients_string = " ".join(ingredients_list)
-
-            # Insert order using parameterized SQL
-            insert_query = """
-                INSERT INTO SMOOTHIES.PUBLIC.ORDERS
-                (INGREDIENTS, NAME_ON_ORDER)
-                VALUES (?, ?)
-            """
-
-            session.sql(
-                insert_query,
-                params=[ingredients_string, name_on_order]
-            ).collect()
-
-            st.success(
-                f"Your Smoothie is ordered, {name_on_order}!",
-                icon="✅"
-            )
-
-except Exception as e:
-    st.error("Unable to connect to Snowflake or process the order.")
-    st.exception(e)
+name_on_order = st.text_input('Name on Smoothie')
+st.write('The name on Smoothie will be', name_on_order)
 
 
-# SmoothieFroot API
-st.subheader("Fruit Nutrition Information")
+session = get_active_session()
+my_dataframe = session.table("smoothies.public.fruit_options").select(col('FRUIT_NAME'),col('SEARCH_ON'))
 
-try:
-    smoothiefroot_response = requests.get(
-        "https://my.smoothiefroot.com/api/fruit/watermelon",
-        timeout=10
-    )
+#st.dataframe(data=my_dataframe, use_container_width=True)
+#st.stop()
 
-    smoothiefroot_response.raise_for_status()
+pd_pd =my_dataframe.to_pandas()
+#st.dataframe(pd_df)
+#st.stop()
 
-    #st.json(smoothiefroot_response.json())
-    sf_df = st.dataframe(data=smoothiefroot_response.json(),use_container_width=True)
+ingredients_list = st.multiselect('Choose up to 5 ingredients:'
+                                 , my_dataframe
+                                 , max_selections = 5)
 
-except requests.exceptions.RequestException:
-    st.warning("Unable to retrieve fruit information.")
+
+if ingredients_list:
+    #st.write(ingredients_list)
+    #st.text(ingredients_list)
+
+    ingredients_string = ''
+
+    for fruit_chosen in ingredients_list:
+        ingredients_string += fruit_chosen + ' '
+
+        search_on=pd_df.loc[pd_df['FRUIT_NAME'] == fruit_chosen, 'SEARCH_ON'].iloc[0]
+        st.write('The search value for ', fruit_chosen,' is ', search_on, '.')
+
+    #st.write(ingredients_string)
+
+    my_insert_stmt = """ insert into smoothies.public.orders(ingredients, name_on_order)
+                    values ('""" + ingredients_string + """','"""+ name_on_order +"""')"""
+
+    #st.write(my_insert_stmt)
+    #st.stop()
+
+    time_to_insert = st.button('Submit order')
+
+    if time_to_insert:
+        session.sql(my_insert_stmt).collect()
+        st.success('Your Smoothie is ordered, '+name_on_order+ '!', icon="✅")
