@@ -47,7 +47,7 @@ if ingredients_list:
   
 import requests  
 smoothiefroot_response = requests.get("[https://my.smoothiefroot.com/api/fruit/watermelon](https://my.smoothiefroot.com/api/fruit/watermelon)")  
-st.text(smoothiefroot_response)
+st.text(smoothiefroot_response.json())
 
     if time_to_insert:
         session.sql(my_insert_stmt).collect()
